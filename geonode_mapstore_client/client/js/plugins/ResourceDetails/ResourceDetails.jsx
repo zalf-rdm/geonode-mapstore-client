@@ -504,6 +504,12 @@ export default createPlugin('ResourceDetails', {
                 }
             )(({ resourcesGridId, resource, onSelect, component, selectedResource, onShow, show }) => {
                 const Component = component;
+                // The details panel is an editor-facing metadata panel. Anonymous
+                // visitors get the landing page instead (zalf-rdm/geonode#812).
+                const canEdit = (resource?.perms || []).includes('change_resourcebase');
+                if (!canEdit) {
+                    return null;
+                }
                 function handleClick() {
                     const isSameResource = selectedResource?.pk === resource?.pk;
                     if (!selectedResource?.['@ms-detail'] || !isSameResource) {

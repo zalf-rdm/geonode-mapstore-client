@@ -911,7 +911,9 @@
                 }
             },
             "catalogue": {
-                "resourceActions": "Aktionen für die Ressource"
+                "resourceActions": "Aktionen für die Ressource",
+                "shareResourceLink": "Link zu dieser Ressource teilen",
+                "resourceLinkCopied": "Link kopiert"
             }
         }
     }

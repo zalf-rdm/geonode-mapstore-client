@@ -4028,13 +4028,6 @@
                 "showFullContent": false
               },
               {
-                "path": "group.title",
-                "icon": {
-                  "glyph": "folder-open"
-                },
-                "noDataLabelId": "resourcesCatalog.emptyNA"
-              },
-              {
                 "path": "created",
                 "type": "date",
                 "format": "MMMM Do, YYYY",
@@ -4074,6 +4067,13 @@
                   "glyph": "user"
                 },
                 "noDataLabelId": "resourcesCatalog.emptyUnknown"
+              },
+              {
+                "path": "group.title",
+                "icon": {
+                  "glyph": "folder-open"
+                },
+                "noDataLabelId": "resourcesCatalog.emptyNA"
               },
               {
                 "path": "created",
@@ -4247,6 +4247,9 @@
       },
       {
         "name": "Favorites"
+      },
+      {
+        "name": "ZalfShare"
       },
       {
         "name": "ZalfFooter"

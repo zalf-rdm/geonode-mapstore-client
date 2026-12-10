@@ -4,6 +4,7 @@ import {
     getContributorGroups,
     getKeywordItems,
     getLandingHref,
+    getLandingShareUrl,
     getMetadataDownloadFilename,
     getMetadataDownloadOptions,
     getMetadataDownloadUrl,
@@ -196,5 +197,11 @@ describe('ZALF landing-page links and grouped metadata (#823)', () => {
             .toBe('boden-wasser-2026-iso.xml');
         expect(getMetadataDownloadFilename({ pk: 42, title: '' }, 'datacite'))
             .toBe('resource-42-datacite.xml');
+    });
+
+    it('builds the stable landing share URL from the resource UUID', () => {
+        expect(getLandingShareUrl('abc-123')).toBe(window.location.origin + '/landing/abc-123/');
+        expect(getLandingShareUrl('')).toBe(null);
+        expect(getLandingShareUrl()).toBe(null);
     });
 });

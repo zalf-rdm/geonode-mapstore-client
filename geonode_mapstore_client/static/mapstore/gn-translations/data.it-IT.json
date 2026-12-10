@@ -869,7 +869,9 @@
                 }
             },
             "catalogue": {
-                "resourceActions": "Azioni sulla risorsa"
+                "resourceActions": "Azioni sulla risorsa",
+                "shareResourceLink": "Condividi il link a questa risorsa",
+                "resourceLinkCopied": "Link copiato"
             }
         },
         "plugins": {

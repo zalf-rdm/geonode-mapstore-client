@@ -244,7 +244,7 @@ export function getMetadataDownloadOptions(resource = {}) {
         }));
 }
 
-/** Filename used for the browser download, derived from the resource title. */
+/** Download filename used for the browser download, derived from the resource title. */
 export function getMetadataDownloadFilename(resource = {}, formatKey = 'metadata') {
     const slug = String(resource.title || '')
         .normalize('NFKD')
@@ -253,4 +253,16 @@ export function getMetadataDownloadFilename(resource = {}, formatKey = 'metadata
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/(^-|-$)/g, '');
     return (slug || 'resource-' + (resource.pk || 'metadata')) + '-' + formatKey + '.xml';
+}
+
+/**
+ * Stable landing-page URL of a resource, built from its UUID. This is the DOI
+ * target (zalf-rdm/geonode#823) and therefore the link the catalogue share
+ * button must expose, not the viewer or catalogue URL.
+ */
+export function getLandingShareUrl(uuid) {
+    if (!uuid) {
+        return null;
+    }
+    return window.location.origin + '/landing/' + uuid + '/';
 }

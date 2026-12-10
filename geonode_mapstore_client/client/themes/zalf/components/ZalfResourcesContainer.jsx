@@ -7,8 +7,7 @@
  */
 
 // Uses React.createElement — themes/zalf/ is outside babel-loader include, JSX not supported here.
-import React, { useEffect, useRef } from 'react';
-import { connect } from 'react-redux';
+import React, { useRef } from 'react';
 const ce = React.createElement;
 import HTML from '@mapstore/framework/components/I18N/HTML';
 import ResourceCard from '@mapstore/framework/plugins/ResourcesCatalog/components/ResourceCard';
@@ -20,7 +19,7 @@ import {
     ensureCatalogueThumbnail,
     filterCatalogueMetadata
 } from '../utils/CatalogueUtils';
-import { translate } from '../utils/I18nUtils';
+import CatalogueShareButton from './common/CatalogueShareButton';
 
 const renderSkeletons = (cardLayoutStyle) => Array.from({ length: cardLayoutStyle === 'list' ? 8 : 6 })
     .map((_, idx) => ce('li', { key: `catalogue-skeleton-${idx}`, 'aria-hidden': 'true' },
@@ -34,6 +33,22 @@ const renderSkeletons = (cardLayoutStyle) => Array.from({ length: cardLayoutStyl
         )
     ));
 
+/** Group logo only, with the group name as tooltip (wide/list layout); name fallback when no logo. */
+function CatalogueGroupLogo({ group }) {
+    const label = group?.title || group?.name || '';
+    if (!label) {
+        return null;
+    }
+    if (!group.logo) {
+        return ce('span', { className: 'zalf-catalogue-group-name', title: label }, label);
+    }
+    return ce('span', {
+        className: 'zalf-catalogue-group-logo',
+        title: label
+    }, ce('img', { src: group.logo, alt: label }));
+}
+
+
 const ZalfResourcesContainer = (props) => {
     const containerRef = useRef();
     const {
@@ -41,16 +56,13 @@ const ZalfResourcesContainer = (props) => {
         isCardActive,
         containerStyle,
         header,
-        cardOptions,
         children,
         footer,
         cardLayoutStyle,
         loading,
         getMainMessageId = () => '',
-        messages = {},
         onSelect,
         theme = 'main',
-        cardButtons,
         cardComponent,
         query,
         columns,
@@ -61,13 +73,6 @@ const ZalfResourcesContainer = (props) => {
     } = props;
     const messageId = getMainMessageId(props);
     const msgParams = { q: (query && query.q) || '' };
-
-    const actionsLabel = translate(messages, 'zalfTheme.catalogue.resourceActions', 'Resource actions');
-    useEffect(() => {
-        containerRef.current
-            ?.querySelectorAll('.ms-resource-card-action-buttons .dropdown-toggle')
-            .forEach((button) => button.setAttribute('aria-label', actionsLabel));
-    }, [resources, cardLayoutStyle, cardOptions, actionsLabel]);
 
     return ce('div',
         {
@@ -89,14 +94,11 @@ const ZalfResourcesContainer = (props) => {
             ...(loading && !resources.length ? renderSkeletons(cardLayoutStyle) : resources.map((resource, idx) => {
                 const cardResource = ensureCatalogueThumbnail(resource);
                 const { isProcessing, items: statusItems } = getResourceStatus(cardResource);
-                const allowedOptions = !isProcessing ? cardOptions : [];
-                return ce('li', { key: `${idx}:${resource && resource.id}` },
+                return ce('li', { key: `${idx}:${resource && resource.id}`, className: 'zalf-catalogue-card-item' },
                     ce(ResourceCard, {
                         component: cardComponent,
                         active: isCardActive(cardResource),
                         data: cardResource,
-                        options: allowedOptions,
-                        buttons: cardButtons,
                         layoutCardsStyle: cardLayoutStyle,
                         loading: isProcessing,
                         readOnly: isProcessing,
@@ -108,7 +110,11 @@ const ZalfResourcesContainer = (props) => {
                         metadata: filterCatalogueMetadata(metadata, cardResource),
                         hideThumbnail,
                         target
-                    })
+                    }),
+                    ce('div', { className: 'zalf-catalogue-card-actions' },
+                        cardLayoutStyle === 'list' && ce(CatalogueGroupLogo, { group: cardResource.group }),
+                        ce(CatalogueShareButton, { resource: cardResource })
+                    )
                 );
             })),
             messageId
@@ -145,6 +151,4 @@ ZalfResourcesContainer.defaultProps = {
     getMessageId: () => undefined
 };
 
-export default connect((state) => ({
-    messages: state?.locale?.messages || {}
-}))(ZalfResourcesContainer);
+export default ZalfResourcesContainer;
