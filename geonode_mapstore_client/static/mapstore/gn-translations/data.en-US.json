@@ -794,6 +794,16 @@
                 },
                 "accessDescription": "Explore and interact with this resource in the viewer.",
                 "downloadLoginRequired": "Download (login required)",
+                "metadataDownload": "Download metadata",
+                "metadataDownloadDefault": "Download metadata ({format})",
+                "metadataFormats": {
+                    "iso": "ISO 19115",
+                    "bonares": "BonaRes",
+                    "datacite": "DataCite",
+                    "dublinCore": "Dublin Core"
+                },
+                "metadataFormatsTitle": "Metadata formats",
+                "metadataDefault": "Default",
                 "fullMetadataRecord": "Full Metadata Record",
                 "class": {
                     "category": "Category",

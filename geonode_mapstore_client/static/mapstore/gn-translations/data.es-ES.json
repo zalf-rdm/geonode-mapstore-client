@@ -747,6 +747,16 @@
                 },
                 "accessDescription": "Explore este recurso e interactúe con él en el visor.",
                 "downloadLoginRequired": "Descargar (requiere iniciar sesión)",
+                "metadataDownload": "Descargar metadatos",
+                "metadataDownloadDefault": "Descargar metadatos ({format})",
+                "metadataFormats": {
+                    "iso": "ISO 19115",
+                    "bonares": "BonaRes",
+                    "datacite": "DataCite",
+                    "dublinCore": "Dublin Core"
+                },
+                "metadataFormatsTitle": "Formatos de metadatos",
+                "metadataDefault": "Predeterminado",
                 "fullMetadataRecord": "Registro de metadatos completo",
                 "class": {
                     "category": "Categoría",

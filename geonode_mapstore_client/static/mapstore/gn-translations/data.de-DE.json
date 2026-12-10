@@ -791,6 +791,16 @@
                 },
                 "accessDescription": "Erkunden und nutzen Sie diese Ressource im Viewer.",
                 "downloadLoginRequired": "Herunterladen (Anmeldung erforderlich)",
+                "metadataDownload": "Metadaten herunterladen",
+                "metadataDownloadDefault": "Metadaten herunterladen ({format})",
+                "metadataFormats": {
+                    "iso": "ISO 19115",
+                    "bonares": "BonaRes",
+                    "datacite": "DataCite",
+                    "dublinCore": "Dublin Core"
+                },
+                "metadataFormatsTitle": "Metadatenformate",
+                "metadataDefault": "Standard",
                 "fullMetadataRecord": "Vollständiger Metadatensatz",
                 "class": {
                     "category": "Kategorie",

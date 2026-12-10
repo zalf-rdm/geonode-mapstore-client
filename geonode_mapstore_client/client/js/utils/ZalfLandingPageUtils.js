@@ -201,3 +201,56 @@ export function getRestrictionLabels(restrictions) {
         .map((restriction) => restriction && (restriction.identifier || restriction))
         .filter((label) => typeof label === 'string' && label);
 }
+
+/**
+ * Metadata download formats offered on the landing page, in display order.
+ * `linkName` is the GeoNode Link.name used only to detect availability; the
+ * download itself goes through the fork-only endpoint (zalf-rdm/geonode#385),
+ * which returns a standalone record instead of a CSW GetRecordById envelope.
+ */
+export const METADATA_DOWNLOAD_FORMATS = [
+    { key: 'iso', linkName: 'ISO', labelKey: 'metadataFormats.iso', fallbackLabel: 'ISO 19115' },
+    { key: 'bonares', linkName: 'BonaRes', labelKey: 'metadataFormats.bonares', fallbackLabel: 'BonaRes' },
+    { key: 'datacite', linkName: 'DataCite', labelKey: 'metadataFormats.datacite', fallbackLabel: 'DataCite' },
+    { key: 'dublin-core', linkName: 'Dublin Core', labelKey: 'metadataFormats.dublinCore', fallbackLabel: 'Dublin Core' }
+];
+
+/** Relative URL of the metadata download endpoint for a resource and format. */
+export function getMetadataDownloadUrl(pk, formatKey) {
+    if (!pk || !formatKey) {
+        return null;
+    }
+    return '/api/v2/metadata_download/' + pk + '/' + formatKey + '/';
+}
+
+/**
+ * The metadata formats available for a resource as `{ key, href, ... }`.
+ * Formats are filtered by the metadata links the resource API returns. ISO and
+ * BonaRes are always kept: the endpoint can serve the stored ISO record and the
+ * fork's BonaRes profile regardless of whether an older resource was re-saved
+ * since the BonaRes output schema was added. Hiding the default action would be
+ * worse than offering it.
+ */
+export function getMetadataDownloadOptions(resource = {}) {
+    const metadataLinks = (resource.links || [])
+        .filter((link) => link && link.link_type === 'metadata' && link.name);
+    const availableNames = new Set(metadataLinks.map((link) => link.name));
+    const alwaysAvailable = new Set(['iso', 'bonares']);
+    return METADATA_DOWNLOAD_FORMATS
+        .filter((format) => alwaysAvailable.has(format.key) || !metadataLinks.length || availableNames.has(format.linkName))
+        .map((format) => ({
+            ...format,
+            href: getMetadataDownloadUrl(resource.pk, format.key)
+        }));
+}
+
+/** Filename used for the browser download, derived from the resource title. */
+export function getMetadataDownloadFilename(resource = {}, formatKey = 'metadata') {
+    const slug = String(resource.title || '')
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '');
+    return (slug || 'resource-' + (resource.pk || 'metadata')) + '-' + formatKey + '.xml';
+}

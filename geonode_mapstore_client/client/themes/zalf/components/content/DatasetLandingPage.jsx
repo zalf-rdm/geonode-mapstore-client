@@ -19,6 +19,8 @@ import {
     getContributorGroups,
     getKeywordItems,
     getLandingHref,
+    getMetadataDownloadFilename,
+    getMetadataDownloadOptions,
     getProjectLabels,
     getRegionLabels,
     getResearchDomainLabels,
@@ -27,6 +29,7 @@ import {
     getThesaurusKeywordGroups,
     parseSupplementalInformation
 } from '../../../../js/utils/ZalfLandingPageUtils';
+import useDetectClickOut from '../../../../js/hooks/useDetectClickOut';
 import Portal from '@mapstore/framework/components/misc/Portal';
 import ResizableModal from '@mapstore/framework/components/misc/ResizableModal';
 import { capitalize, createTranslator, dateLocale, interpolate } from '../../utils/I18nUtils';
@@ -758,6 +761,83 @@ function CitationCard({ r }) {
             ce('span', { className: 'zalf-lp-btn-icon' }, ce(Icon, { name: 'download', className: 'zalf-lp-inline-icon' })),
             t('download', 'Download')
             )
+        )
+    );
+}
+
+/**
+ * Metadata download split button (#385): the main action downloads ISO 19115,
+ * the caret opens the other formats the resource exposes. The backend returns a
+ * standalone XML record for each format, so no CSW URL is used here.
+ */
+function MetadataDownload({ r }) {
+    const { t } = useLandingI18n();
+    const [open, setOpen] = useState(false);
+    const options = getMetadataDownloadOptions(r);
+    const defaultOption = options.find((option) => option.key === 'iso') || options[0];
+    const node = useDetectClickOut({
+        disabled: !open,
+        onClickOut: () => setOpen(false)
+    });
+
+    useEffect(() => {
+        function onKeyDown(event) {
+            if (event.key === 'Escape') setOpen(false);
+        }
+        if (!open) {
+            return () => {};
+        }
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [open]);
+
+    if (!defaultOption) return null;
+
+    const menuId = 'zalf-lp-metadata-menu';
+    const mainLabel = interpolate(t('metadataDownloadDefault', 'Download metadata ({format})'), {
+        format: t(defaultOption.labelKey, defaultOption.fallbackLabel)
+    });
+
+    return ce('div', { className: 'zalf-lp-metadata', ref: node },
+        ce('a', {
+            className: 'zalf-lp-btn zalf-lp-btn--outline zalf-lp-metadata-main',
+            href: defaultOption.href,
+            download: getMetadataDownloadFilename(r, defaultOption.key),
+            title: mainLabel
+        },
+        ce('span', { className: 'zalf-lp-btn-icon' }, ce(Icon, { name: 'download', className: 'zalf-lp-inline-icon' })),
+        ce('span', { className: 'zalf-lp-metadata-label' },
+            ce('span', null, t('metadataDownload', 'Download metadata')),
+            ce('span', { className: 'zalf-lp-metadata-format' }, t(defaultOption.labelKey, defaultOption.fallbackLabel))
+        )
+        ),
+        ce('button', {
+            type: 'button',
+            className: 'zalf-lp-metadata-toggle',
+            onClick: () => setOpen((value) => !value),
+            'aria-haspopup': 'true',
+            'aria-expanded': open ? 'true' : 'false',
+            'aria-controls': menuId,
+            'aria-label': t('metadataFormatsTitle', 'Metadata formats'),
+            title: t('metadataFormatsTitle', 'Metadata formats')
+        }, ce(Icon, { name: 'chevron', className: 'zalf-lp-metadata-caret' })),
+        ce('ul', { id: menuId, className: 'zalf-lp-metadata-menu', role: 'menu', hidden: !open },
+            ...options.map((option) => ce('li', { key: option.key, role: 'none' },
+                ce('a', {
+                    role: 'menuitem',
+                    className: 'zalf-lp-metadata-option'
+                        + (option.key === defaultOption.key ? ' zalf-lp-metadata-option--default' : ''),
+                    href: option.href,
+                    download: getMetadataDownloadFilename(r, option.key),
+                    onClick: () => setOpen(false)
+                },
+                ce('span', null, t(option.labelKey, option.fallbackLabel)),
+                option.key === defaultOption.key && ce('span', { className: 'zalf-lp-metadata-option-default' },
+                    ce(Icon, { name: 'check', className: 'zalf-lp-inline-icon' }),
+                    ce('span', { className: 'zalf-lp-visually-hidden' }, t('metadataDefault', 'Default'))
+                )
+                )
+            ))
         )
     );
 }
@@ -1701,7 +1781,8 @@ function DatasetLandingContent() {
                         }, ce('span', { className: 'zalf-lp-btn-icon' }, ce(Icon, { name: 'download', className: 'zalf-lp-inline-icon' })), t('download', 'Download'))
                         : ce('span', { className: 'zalf-lp-btn zalf-lp-btn--disabled zalf-lp-btn--full' },
                             ce('span', { className: 'zalf-lp-btn-icon' }, ce(Icon, { name: 'download', className: 'zalf-lp-inline-icon' })), t('downloadLoginRequired', 'Download (login required)')
-                        )
+                        ),
+                    ce(MetadataDownload, { r })
                 ),
 
                 // Dates (DataCite date types)
