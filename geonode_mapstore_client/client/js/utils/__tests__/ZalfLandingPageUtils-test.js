@@ -4,6 +4,9 @@ import {
     getContributorGroups,
     getKeywordItems,
     getLandingHref,
+    getMetadataDownloadFilename,
+    getMetadataDownloadOptions,
+    getMetadataDownloadUrl,
     getResourceDates,
     getRestrictionLabels,
     getThesaurusKeywordGroups,
@@ -147,5 +150,51 @@ describe('ZALF landing-page links and grouped metadata (#823)', () => {
     it('reads restriction identifiers from objects or plain values', () => {
         expect(getRestrictionLabels([{ identifier: 'license' }, 'copyright', null])).toEqual(['license', 'copyright']);
         expect(getRestrictionLabels(undefined)).toEqual([]);
+    });
+
+    it('builds metadata download URLs for a resource', () => {
+        expect(getMetadataDownloadUrl(42, 'iso')).toBe('/api/v2/metadata_download/42/iso/');
+        expect(getMetadataDownloadUrl(42, 'dublin-core')).toBe('/api/v2/metadata_download/42/dublin-core/');
+        expect(getMetadataDownloadUrl(null, 'iso')).toBe(null);
+        expect(getMetadataDownloadUrl(42, '')).toBe(null);
+    });
+
+    it('offers the metadata formats present in the resource links', () => {
+        const options = getMetadataDownloadOptions({
+            pk: 42,
+            links: [
+                { name: 'ISO', link_type: 'metadata' },
+                { name: 'BonaRes', link_type: 'metadata' },
+                { name: 'Dublin Core', link_type: 'metadata' },
+                { name: 'Original', link_type: 'uploaded' }
+            ]
+        });
+
+        expect(options.map((option) => option.key)).toEqual(['iso', 'bonares', 'dublin-core']);
+        expect(options[0].href).toBe('/api/v2/metadata_download/42/iso/');
+        expect(options[1].href).toBe('/api/v2/metadata_download/42/bonares/');
+        expect(options[2].href).toBe('/api/v2/metadata_download/42/dublin-core/');
+    });
+
+    it('always keeps ISO and BonaRes even when the metadata links omit them', () => {
+        const options = getMetadataDownloadOptions({
+            pk: 42,
+            links: [{ name: 'DataCite', link_type: 'metadata' }]
+        });
+
+        expect(options.map((option) => option.key)).toEqual(['iso', 'bonares', 'datacite']);
+    });
+
+    it('offers all metadata formats when the resource API returns no links', () => {
+        const options = getMetadataDownloadOptions({ pk: 42 });
+
+        expect(options.map((option) => option.key)).toEqual(['iso', 'bonares', 'datacite', 'dublin-core']);
+    });
+
+    it('derives a download filename from the resource title', () => {
+        expect(getMetadataDownloadFilename({ pk: 42, title: 'Böden & Wasser: 2026' }, 'iso'))
+            .toBe('boden-wasser-2026-iso.xml');
+        expect(getMetadataDownloadFilename({ pk: 42, title: '' }, 'datacite'))
+            .toBe('resource-42-datacite.xml');
     });
 });
