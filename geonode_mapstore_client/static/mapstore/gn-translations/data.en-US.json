@@ -914,7 +914,9 @@
                 }
             },
             "catalogue": {
-                "resourceActions": "Resource actions"
+                "resourceActions": "Resource actions",
+                "shareResourceLink": "Share link to this resource",
+                "resourceLinkCopied": "Link copied"
             }
         }
     }

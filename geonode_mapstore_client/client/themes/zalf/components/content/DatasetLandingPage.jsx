@@ -19,6 +19,7 @@ import {
     getContributorGroups,
     getKeywordItems,
     getLandingHref,
+    getLandingShareUrl,
     getMetadataDownloadFilename,
     getMetadataDownloadOptions,
     getProjectLabels,
@@ -361,7 +362,7 @@ function ShareButton({ uuid, title }) {
     const { t } = useLandingI18n();
     const [copied, setCopied] = useState(false);
     if (!uuid) return null;
-    const url = window.location.origin + '/landing/' + uuid + '/';
+    const url = getLandingShareUrl(uuid);
 
     function copyLink() {
         if (navigator.clipboard && navigator.clipboard.writeText) {

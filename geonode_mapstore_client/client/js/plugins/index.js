@@ -38,6 +38,7 @@ import ZalfTabularViewerPlugin from '../../themes/zalf/plugins/TabularViewerPlug
 import ZalfTabularCollectionViewerPlugin from '../../themes/zalf/plugins/TabularCollectionViewerPlugin';
 import ResourcesGridPlugin from '../../themes/zalf/plugins/ZalfResourcesGridPlugin';
 import ResourcesFiltersFormPlugin from '../../themes/zalf/plugins/ZalfResourcesFiltersFormPlugin';
+import ZalfSharePlugin from '../../themes/zalf/plugins/ZalfSharePlugin';
 
 let epicsNamesToExclude = [
     'loadGeostoryEpic',
@@ -91,6 +92,7 @@ export const plugins = {
     ResourcesGridPlugin,
     FavoritesPlugin,
     ResourcesFiltersFormPlugin,
+    ZalfSharePlugin,
     CreateDatasetPlugin,
     ZalfHomepagePlugin,
     ZalfCmsPlugin,

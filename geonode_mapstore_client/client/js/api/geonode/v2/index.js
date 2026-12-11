@@ -92,6 +92,7 @@ export const RESOURCE_SEARCH_FIELDS = [
 // fields read by the catalogue cards on top of the catalog_list preset;
 // the details panel fetches the full resource on selection
 export const CATALOGUE_CARD_FIELDS = [
+    'uuid',
     'author',
     'group',
     'abstract',

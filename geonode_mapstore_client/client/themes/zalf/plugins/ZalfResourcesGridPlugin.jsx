@@ -13,7 +13,7 @@
  */
 
 // Uses React.createElement — themes/zalf/ is outside babel-loader include, JSX not supported here.
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 const ce = React.createElement;
 import { push } from 'connected-react-router';
 import isArray from 'lodash/isArray';
@@ -67,7 +67,9 @@ import {
 import resourcesEpics from '@mapstore/framework/plugins/ResourcesCatalog/epics/resources';
 import resourcesReducer from '@mapstore/framework/plugins/ResourcesCatalog/reducers/resources';
 import { formatUsernameFallback } from '@js/utils/SearchUtils';
+import { getGroups } from '@js/api/geonode/v2';
 import { toPlainText } from '../utils/MetadataViewUtils';
+import { enrichCatalogueGroup } from '../utils/CatalogueUtils';
 
 // ─── Resource pre-processing (replaces MapStore2 ResourcesUtils virtual paths) ──
 
@@ -223,8 +225,6 @@ function ZalfResourcesGridContainer({
     const isValidItem = (target) => (item) =>
         item.target === target && (!item?.cfg?.resourcesGridId || item?.cfg?.resourcesGridId === id);
 
-    const cardOptions = configuredItems.filter(isValidItem('card-options')).sort((a, b) => a.position - b.position);
-    const cardButtons = configuredItems.filter(isValidItem('card-buttons')).sort((a, b) => a.position - b.position);
     const menuItemsLeft = configuredItems.filter(isValidItem('left-menu')).sort((a, b) => a.position - b.position);
     const menuItemsRight = configuredItems.filter(isValidItem('right-menu')).sort((a, b) => a.position - b.position);
     const { Component: cardComponent } = configuredItems.find(isValidItem('card')) || {};
@@ -238,12 +238,32 @@ function ZalfResourcesGridContainer({
     const columns = metadataColumns?.[columnsId] || [];
     const metadata = isArray(parsedConfig.metadata) ? parsedConfig.metadata : parsedConfig.metadata[cardLayoutStyle];
 
+    // The resource API embeds only { pk, name } for a group. Fetch the public
+    // group profiles once so the card can show the group title and logo
+    // (zalf-rdm/geonode#812).
+    const [groupProfiles, setGroupProfiles] = useState({});
+    useEffect(() => {
+        let active = true;
+        getGroups({ pageSize: 1000 })
+            .then(({ groups = [] }) => {
+                if (!active) return;
+                setGroupProfiles(groups.reduce((profiles, profile) => {
+                    const pk = profile?.group?.pk;
+                    return pk ? { ...profiles, [pk]: profile } : profiles;
+                }, {}));
+            })
+            .catch(() => {});
+        return () => {
+            active = false;
+        };
+    }, []);
+
     // ZALF: ResourcesMenu is rendered OUTSIDE ResourcesContainer so that
     // `position: sticky` (set via CSS on .ms-resources-grid > .ms-resources-menu)
     // works correctly regardless of the scroll context.
     // Resources are pre-processed here to resolve virtual paths (author, catalogue_summary)
     // without modifying MapStore2's ResourcesUtils.js.
-    const processedResources = resources.map(resolveVirtualPaths);
+    const processedResources = resources.map((resource) => enrichCatalogueGroup(resolveVirtualPaths(resource), groupProfiles));
     const FilterToolbarButton = () => ce('li', { className: 'zalf-filter-toolbar-item' },
         ce('button', {
             type: 'button',
@@ -327,8 +347,6 @@ function ZalfResourcesGridContainer({
                 })
             ),
             user,
-            cardOptions,
-            cardButtons,
             cardComponent,
             isCardActive: res => res?.id === selectedResource?.id,
             getMainMessageId,

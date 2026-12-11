@@ -116,9 +116,9 @@
         grid-row: 4;
     }
 
-    // Dissolve the core filter wrappers. The toolbar can then span the result
-    // width while the expanded drawer occupies the left column independently.
-    .gn-components:has(.ms-resources-grid)>.ms-resources-panel-wrapper {
+    // Dissolve the core filter wrappers only. The detail panel uses the same
+    // wrapper class but must stay a fixed right-side panel (zalf-rdm/geonode#812).
+    .gn-components:has(.ms-resources-grid)>.ms-resources-panel-wrapper:has(.ms-resources-filter) {
         display: contents !important;
     }
 
@@ -601,7 +601,9 @@
     // ── Panel wrapper: static left column ────────────────────
     // Static positioning: filter occupies its natural height in the layout,
     // pushes the footer down cleanly, and never overlaps anything.
-    .gn-components>.ms-resources-panel-wrapper {
+    // Scoped to the filter wrapper: the detail panel is the same wrapper class
+    // and must keep its fixed right-side position (zalf-rdm/geonode#812).
+    .gn-components>.ms-resources-panel-wrapper:has(.ms-resources-filter) {
         position: static !important;
         height: auto !important;
         overflow: visible !important;
@@ -2010,11 +2012,11 @@
         }
 
         // Core wrappers are dissolved; toolbar and drawer are direct grid items.
-        .gn-components:has(.ms-resources-grid)>.ms-resources-panel-wrapper {
+        .gn-components:has(.ms-resources-grid)>.ms-resources-panel-wrapper:has(.ms-resources-filter) {
             display: contents !important;
         }
 
-        .gn-components>.ms-resources-panel-wrapper {
+        .gn-components>.ms-resources-panel-wrapper:has(.ms-resources-filter) {
             position: static !important;
             height: auto !important;
             width: 100% !important;
@@ -2297,5 +2299,122 @@
     &[style*="opacity:0.4"] {
         opacity: 0.4 !important;
         pointer-events: none !important;
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
+// 13. Catalogue card actions: group logo + share pill
+//
+// The three-dot card menu is removed (zalf-rdm/geonode#812). Each card gets
+// the group logo (wide/list view only) and the same share pill as the landing
+// page, positioned on the right of the entry.
+// ─────────────────────────────────────────────────────────────
+
+.gn-catalogue {
+
+    .zalf-catalogue-card-item {
+        position: relative;
+    }
+
+    .zalf-catalogue-card-actions {
+        position: absolute;
+        top: 50%;
+        right: 1rem;
+        transform: translateY(-50%);
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+    }
+
+    .ms-resources-container-grid .zalf-catalogue-card-item .zalf-catalogue-card-actions {
+        top: 0.75rem;
+        right: 0.75rem;
+        transform: none;
+    }
+
+    .zalf-catalogue-group-logo {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2rem;
+        height: 2rem;
+        border-radius: 50%;
+        overflow: hidden;
+        background: #fff;
+        border: 1px solid var(--zalf-border);
+        flex: 0 0 auto;
+    }
+
+    .zalf-catalogue-group-logo img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+    }
+
+    .zalf-catalogue-group-name {
+        max-width: 8rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--zalf-text-muted);
+    }
+
+    .zalf-catalogue-share-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.45rem 0.8rem;
+        border: 1px solid var(--zalf-green);
+        border-radius: 999px;
+        background: #fff;
+        color: var(--zalf-green);
+        font-size: 0.8rem;
+        font-weight: 600;
+        line-height: 1;
+        cursor: pointer;
+        box-shadow: 0 2px 6px rgba(32, 47, 54, 0.08);
+        white-space: nowrap;
+    }
+
+    .zalf-catalogue-share-pill:hover {
+        background: var(--zalf-green-light);
+    }
+
+    .zalf-catalogue-share-pill:focus-visible {
+        outline: 3px solid var(--zalf-text);
+        outline-offset: 2px;
+    }
+
+    .zalf-catalogue-share-pill .glyphicon {
+        font-size: 0.8rem;
+    }
+
+    // Leave room for the logo + share pill on the right of each list row.
+    .ms-resources-container-list .zalf-catalogue-card-item .ms-resource-card-body {
+        padding-right: 11rem;
+    }
+
+    // The core card action column is empty now that the card menu is gone.
+    .zalf-catalogue-card-item .ms-resource-card-type-list .ms-resource-card-limit:last-child,
+    .zalf-catalogue-card-item .ms-resource-card-type-grid .ms-resource-card-action-buttons {
+        display: none !important;
+    }
+}
+
+@media (max-width: 768px) {
+    .gn-catalogue {
+        .ms-resources-container-list .zalf-catalogue-card-item .ms-resource-card-body {
+            padding-right: 0;
+        }
+
+        .ms-resources-container-list .zalf-catalogue-card-item .zalf-catalogue-card-actions {
+            position: static;
+            transform: none;
+            justify-content: flex-end;
+            padding: 0.5rem 0 0;
+        }
     }
 }

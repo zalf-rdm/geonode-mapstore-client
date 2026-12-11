@@ -1,5 +1,6 @@
 import expect from 'expect';
 import {
+    enrichCatalogueGroup,
     ensureCatalogueThumbnail,
     filterCatalogueMetadata,
     hasCatalogueMetadataValue
@@ -41,5 +42,36 @@ describe('ZALF catalogue utilities', () => {
                 }
             }
         });
+    });
+
+    it('merges the group profile title and logo into the resource group stub', () => {
+        expect(enrichCatalogueGroup({
+            pk: 1,
+            group: { pk: 7, name: 'soil-team' }
+        }, {
+            7: { title: 'Soil Team', logo: 'https://example.org/soil.png' }
+        })).toEqual({
+            pk: 1,
+            group: {
+                pk: 7,
+                name: 'soil-team',
+                title: 'Soil Team',
+                logo: 'https://example.org/soil.png'
+            }
+        });
+    });
+
+    it('keeps the resource unchanged when its group profile is not loaded', () => {
+        const resource = { pk: 1, group: { pk: 7, name: 'soil-team' } };
+        expect(enrichCatalogueGroup(resource, {})).toBe(resource);
+    });
+
+    it('adds the group logo to the group.title card entry', () => {
+        expect(filterCatalogueMetadata([{ path: 'group.title' }], {
+            group: { title: 'Soil Team', logo: 'https://example.org/soil.png' }
+        })).toEqual([{
+            path: 'group.title',
+            image: { value: 'https://example.org/soil.png' }
+        }]);
     });
 });
