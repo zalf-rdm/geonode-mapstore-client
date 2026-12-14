@@ -1,0 +1,248 @@
+name: Package Dependency Refresh
+
+# The weekly patch stream for the production package, the counterpart of the
+# base-image refresh in the geonode repository.
+#
+# A compiled mapstore-client wheel bundles the JS bundle built from the npm
+# dependency tree, so the npm lock is this package's "OS layer": it is the
+# third-party code that ships inside the artifact. Every Saturday this workflow
+#
+#   1. checks out the production branch,
+#   2. moves `package-lock.json` forward within the ranges already declared in
+#      package.json (`npm update --package-lock-only`) -- nothing is upgraded
+#      across a major range, and package.json is not touched,
+#   3. proves the result still builds: `npm ci`, `npm run compile` and
+#      `python -m build`, no upload,
+#   4. records the state in security/build-refresh.lock and opens a date-stamped
+#      pull request against the production branch.
+#
+# Merging that pull request is a commit on production, which makes
+# `publish-to-pypi-production.yml` publish `<PRODUCTION_VERSION>.post<run>` with
+# the refreshed dependencies. Rolling the package out stays a manual decision.
+#
+# The pull request is opened every week whether or not npm moved anything: the
+# lock file always changes, so there is always a review item and the state file
+# gives two weeks' packages something to be told apart by. The MapStore2
+# submodule is deliberately not moved here -- it follows its own branch and a
+# submodule bump is a code change, not a dependency patch.
+#
+# A failed run is reported as an issue: the only other sign would be a red run
+# nobody is watching on a Saturday, and a silent week looks exactly like a week
+# with no pull request.
+
+on:
+  schedule:
+    # Saturdays, 03:17 UTC: the runs finish over the weekend and are waiting on Monday.
+    - cron: "17 3 * * 6"
+  workflow_dispatch:
+
+concurrency:
+  group: package-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: write        # push the refresh branch
+  pull-requests: write   # open the refresh pull request
+  actions: write         # dispatch the frontend suite on that branch
+  issues: write          # report a failed run, which otherwise goes unnoticed
+
+jobs:
+  refresh:
+    name: Open the weekly production dependency-refresh PR
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    env:
+      PRODUCTION_BRANCH: ${{ vars.PRODUCTION_BRANCH }}
+
+    steps:
+      - name: Resolve configuration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PRODUCTION_BRANCH}" ]; then
+            echo "::error::Repository variable PRODUCTION_BRANCH is not set (Settings -> Secrets and variables -> Actions -> Variables)."
+            exit 1
+          fi
+          if ! gh api "repos/${GITHUB_REPOSITORY}/branches/${PRODUCTION_BRANCH}" >/dev/null 2>&1; then
+            echo "::error::Production branch '${PRODUCTION_BRANCH}' does not exist in ${GITHUB_REPOSITORY}."
+            exit 1
+          fi
+
+      # Cut from the production branch, not from the default branch: the pull
+      # request must contain the lock change alone, never unreleased main
+      # commits.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ vars.PRODUCTION_BRANCH }}
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: geonode_mapstore_client/client/package-lock.json
+
+      - name: Refresh the npm lock
+        working-directory: ./geonode_mapstore_client/client
+        run: npm update --package-lock-only --no-audit --no-fund
+
+      # Install from the refreshed lock and run the real compile: a lock that
+      # resolves but cannot build is worse than no refresh at all.
+      - name: Build JS files
+        working-directory: ./geonode_mapstore_client/client
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run compile
+
+      - name: Validate the package build
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          pip install build packaging
+          python -m build
+
+      - name: Open the refresh pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          today=$(date -u +%Y-%m-%d)
+          branch="package-refresh/$today"
+          lockfile="geonode_mapstore_client/client/package-lock.json"
+
+          # The lock file may be unchanged on a quiet week; the state file is
+          # what guarantees a diff and therefore a reviewable pull request.
+          lock_changed=no
+          if ! git diff --quiet -- "$lockfile"; then
+            lock_changed=yes
+          fi
+          lock_diff_lines=$(git diff --numstat -- "$lockfile" | awk '{print $1 + $2}')
+          lock_diff_lines=${lock_diff_lines:-0}
+
+          mkdir -p security
+          python3 - "$today" "$lock_changed" "$lock_diff_lines" "${GITHUB_RUN_ID}" <<'PY'
+          import os
+          import pathlib
+          import sys
+
+          today, lock_changed, lock_diff_lines, run_id = sys.argv[1:5]
+          path = pathlib.Path("security/build-refresh.lock")
+          fields = {
+              "production_branch": os.environ.get("PRODUCTION_BRANCH", ""),
+              "last_checked": today,
+              "node_version": os.popen("node --version").read().strip(),
+              "npm_version": os.popen("npm --version").read().strip(),
+              "lockfile_changed": lock_changed,
+              "lockfile_diff_lines": lock_diff_lines,
+              "last_refresh_run": run_id,
+          }
+          header = (
+              "# Build dependency refresh state, written by .github/workflows/package-refresh.yml.\n"
+              "#\n"
+              "# The wheel bundles the JS built from the npm lock, and the build runs against this\n"
+              "# file's date: the weekly pull request exists so those third-party JS versions move\n"
+              "# through review instead of ageing silently. Every field is informational; nothing\n"
+              "# is read at build time and nothing pins a dependency here.\n"
+          )
+          lines, seen = [], set()
+          for line in path.read_text().splitlines() if path.exists() else header.splitlines():
+              key = line.split(":", 1)[0]
+              if key in fields:
+                  line = f"{key}: {fields[key]}"
+                  seen.add(key)
+              lines.append(line)
+          lines += [f"{k}: {v}" for k, v in fields.items() if k not in seen]
+          path.write_text("\n".join(lines) + "\n")
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add "$lockfile" security/build-refresh.lock
+          git commit -m "Refresh package dependencies ($today)" \
+            -m "Weekly production dependency refresh: npm lock updated within declared ranges (lock diff: $lock_diff_lines line(s))."
+          git push --force origin "$branch"
+
+          body=$(cat <<EOF
+          Automated weekly production dependency refresh.
+
+          | | |
+          | --- | --- |
+          | Base branch | \`$PRODUCTION_BRANCH\` |
+          | npm lock changed | $lock_changed |
+          | Lock diff (added + removed lines) | $lock_diff_lines |
+          | State file | \`security/build-refresh.lock\` |
+
+          \`package-lock.json\` is moved forward **within the ranges already declared in
+          package.json** (\`npm update --package-lock-only\`). No major range is crossed, and
+          package.json is not modified. On a quiet week the lock does not move; the state file
+          still changes, because a predictable weekly review item is the point.
+
+          The branch was validated before it was opened: \`npm ci\`, \`npm run compile\` and
+          \`python -m build\` all ran against the refreshed lock. Merging it is a commit on
+          \`$PRODUCTION_BRANCH\`, which makes \`publish-to-pypi-production.yml\` publish
+          \`<PRODUCTION_VERSION>.post<run>\` with the refreshed dependencies. **Rolling the
+          package out is a separate, manual step** -- nothing deploys on merge.
+
+          The MapStore2 submodule is deliberately left alone: a submodule bump is a code change,
+          not a dependency patch.
+
+          The frontend suite was dispatched on this branch because GitHub does not start
+          workflows for pull requests opened with \`GITHUB_TOKEN\`. See the runs filtered by this
+          branch in the Actions tab.
+          EOF
+          )
+
+          if [ -z "$(gh pr list --head "$branch" --json number --jq '.[].number')" ]; then
+            gh pr create --base "$PRODUCTION_BRANCH" --head "$branch" \
+              --title "Refresh package dependencies ($today)" --body "$body"
+          else
+            gh pr edit "$branch" --body "$body"
+          fi
+
+          # Loop protection means the pull request fires no workflows of its own.
+          # test.yml has a workflow_dispatch trigger; flake8.yml has none.
+          gh workflow run test.yml --ref "$branch" || echo "could not dispatch test.yml"
+
+      - name: Report a failed run
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          title="Package dependency refresh failed"
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          body=$(cat <<EOF
+          The weekly package dependency refresh failed before it could open a production pull
+          request, so no refresh is waiting for review this week.
+
+          Run: $run_url
+          Triggered by: \`${GITHUB_EVENT_NAME}\`
+          Production branch: \`${PRODUCTION_BRANCH:-<not configured>}\`
+
+          The usual causes are the repository variable \`PRODUCTION_BRANCH\` not being set, the
+          branch not existing, npm being unable to resolve the registry, or the refreshed lock
+          failing \`npm ci\` / \`npm run compile\` / \`python -m build\`. Re-run the workflow once the
+          cause is cleared; nothing is left half-applied, because the branch is only pushed after
+          the build succeeds.
+          EOF
+          )
+
+          existing=$(gh issue list --state open --search "\"$title\" in:title" \
+            --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

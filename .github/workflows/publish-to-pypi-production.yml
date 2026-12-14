@@ -1,0 +1,200 @@
+name: Build and publish PyPI package (production)
+
+# Production package: one build for every commit that lands on the production
+# branch (releases merged from main, weekly dependency-refresh pull requests,
+# hotfixes).
+#
+# Three repository variables drive it:
+#
+#   PRODUCTION_BRANCH        e.g. "release_GeoNode-Mapstore-Client-v5.0.3-zalf001"
+#   PRODUCTION_PACKAGE_NAME  expected distribution name, e.g.
+#                            "zalf-django-geonode-mapstore-client"
+#   PRODUCTION_VERSION       PEP 440 release base, no run number, e.g. "5.0.3"
+#
+# Git tags such as "v5.0.3-zalf001" are not legal PEP 440 versions, so the
+# package uses "<PRODUCTION_VERSION>.post<run_number>" (e.g. 5.0.3.post42).
+# `==5.0.3.*` in a depending project tracks those builds.
+#
+# GitHub Actions does not evaluate expressions in `on.push.branches`, so this
+# workflow starts on every branch push and the *job* decides whether the push
+# is the production branch. A non-matching push allocates no runner -- the job
+# is skipped at evaluation time -- so the only cost is a skipped run in the
+# Actions tab.
+#
+# No concurrency group on purpose: GitHub drops queued runs that share a group,
+# and every production commit should leave a published package behind.
+#
+# Build inputs: the MapStore2 submodule and the npm lock are used as committed
+# (`npm ci`). The weekly package-refresh workflow is what moves the lock
+# forward, so a production build is always a reviewed input.
+
+on:
+  push:
+    branches: [ "**" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-publish:
+    name: Build and publish the production package
+    # workflow_dispatch is allowed through so an operator can see the validation
+    # message below; the next step still refuses any ref that is not the
+    # configured production branch.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (vars.PRODUCTION_BRANCH != '' && github.ref_name == vars.PRODUCTION_BRANCH)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    env:
+      PACKAGE_NAME: ${{ vars.PRODUCTION_PACKAGE_NAME }}
+      PRODUCTION_BRANCH: ${{ vars.PRODUCTION_BRANCH }}
+      PRODUCTION_VERSION: ${{ vars.PRODUCTION_VERSION }}
+
+    steps:
+      - name: Resolve configuration
+        run: |
+          set -euo pipefail
+          if [ -z "${PRODUCTION_BRANCH}" ]; then
+            echo "::error::Repository variable PRODUCTION_BRANCH is not set (Settings -> Secrets and variables -> Actions -> Variables)."
+            exit 1
+          fi
+          if [ -z "${PACKAGE_NAME}" ]; then
+            echo "::error::Repository variable PRODUCTION_PACKAGE_NAME is not set (Settings -> Secrets and variables -> Actions -> Variables)."
+            exit 1
+          fi
+          if [ -z "${PRODUCTION_VERSION}" ]; then
+            echo "::error::Repository variable PRODUCTION_VERSION is not set (expected a PEP 440 release base like 5.0.3)."
+            exit 1
+          fi
+          # Guards workflow_dispatch in particular: a manual run from main must
+          # not publish a development commit as a production build.
+          if [ "${GITHUB_REF_NAME}" != "${PRODUCTION_BRANCH}" ]; then
+            echo "::error::This is a production build and must run from '${PRODUCTION_BRANCH}', not '${GITHUB_REF_NAME}'."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: geonode_mapstore_client/client/package-lock.json
+
+      # The wheel ships the compiled JS bundle, so this is part of the package,
+      # not an optional pre-step. `npm ci` uses the committed lock exactly.
+      - name: Build JS files
+        working-directory: ./geonode_mapstore_client/client
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run compile
+
+      - name: Install build tools
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          pip install build twine packaging
+
+      - name: Set build version
+        id: version
+        run: |
+          set -euo pipefail
+          python - "$PRODUCTION_VERSION" <<'PY'
+          import sys
+          from packaging.version import InvalidVersion, Version
+
+          raw = sys.argv[1]
+          try:
+              version = Version(raw)
+          except InvalidVersion:
+              raise SystemExit(f"PRODUCTION_VERSION '{raw}' is not PEP 440 compliant")
+          # The workflow appends .post<run>; a value that already carries such a
+          # segment would produce an invalid version.
+          if version.pre or version.post or version.dev or version.local:
+              raise SystemExit(f"PRODUCTION_VERSION '{raw}' already carries a pre/post/dev/local segment")
+          PY
+          build_version="${PRODUCTION_VERSION}.post${GITHUB_RUN_NUMBER}"
+          echo "$build_version" > VERSION
+          echo "build_version=$build_version" >> "$GITHUB_OUTPUT"
+
+      - name: Build package
+        run: python -m build
+
+      - name: Verify package metadata
+        env:
+          BUILD_VERSION: ${{ steps.version.outputs.build_version }}
+        run: |
+          set -euo pipefail
+          python - "$PACKAGE_NAME" "$BUILD_VERSION" <<'PY'
+          import email
+          import glob
+          import pathlib
+          import re
+          import sys
+          import tarfile
+          import zipfile
+
+          expected_name, expected_version = sys.argv[1:3]
+
+          def normalize(name):
+              return re.sub(r"[-_.]+", "-", name).lower()
+
+          found = {}
+          for wheel in glob.glob("dist/*.whl"):
+              with zipfile.ZipFile(wheel) as archive:
+                  metadata = next(n for n in archive.namelist() if n.endswith(".dist-info/METADATA"))
+                  message = email.message_from_bytes(archive.read(metadata))
+                  found[pathlib.Path(wheel).name] = (message["Name"], message["Version"])
+          for sdist in glob.glob("dist/*.tar.gz"):
+              with tarfile.open(sdist) as archive:
+                  member = next(m for m in archive.getmembers() if m.name.endswith("/PKG-INFO"))
+                  message = email.message_from_bytes(archive.extractfile(member).read())
+                  found[pathlib.Path(sdist).name] = (message["Name"], message["Version"])
+
+          if not found:
+              raise SystemExit("no sdist or wheel was built")
+
+          errors = []
+          for artifact, (name, version) in sorted(found.items()):
+              if normalize(name) != normalize(expected_name):
+                  errors.append(f"{artifact}: name '{name}' does not match PRODUCTION_PACKAGE_NAME '{expected_name}'")
+              if version != expected_version:
+                  errors.append(f"{artifact}: version '{version}' does not match '{expected_version}'")
+              print(f"{artifact}: {name} {version}")
+          if errors:
+              raise SystemExit("\n".join(errors))
+          PY
+
+      - name: Check package metadata
+        run: twine check dist/*
+
+      # --skip-existing keeps a re-run of the same workflow idempotent: the run
+      # number does not change on re-run, so the version it produces may already
+      # be on PyPI.
+      - name: Publish to PyPI
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+        run: twine upload --skip-existing dist/*
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PACKAGE_NAME }}-${{ steps.version.outputs.build_version }}
+          path: dist/
+          if-no-files-found: warn
+          retention-days: 90
