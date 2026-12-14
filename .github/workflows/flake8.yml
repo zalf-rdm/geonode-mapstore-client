@@ -2,10 +2,16 @@ name: "Code formatting"
 
 on:
   push:
-    branches: [ main ]
+    branches:
+      - main
+      # Production branch. `on:` cannot read repository variables, so this name
+      # is literal and must be kept in sync with the PRODUCTION_BRANCH variable.
+      - "geonode-mapstore-client-v5.0.3+zalf00X"
   pull_request:
     # The branches below must be a subset of the branches above
-    branches: [ main ]
+    branches:
+      - main
+      - "geonode-mapstore-client-v5.0.3+zalf00X"
 
 jobs:
   validate:
