@@ -31,7 +31,7 @@ dynamic = ["version"]
 test = ["requests==2.32.5"]
 dev = [
   "flake8==7.3.0",
-  "black==24.4.2",
+  "black==26.10.1",
 ]
 
 [project.urls]
