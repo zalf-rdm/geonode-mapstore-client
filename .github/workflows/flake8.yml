@@ -1,17 +1,15 @@
 name: "Code formatting"
 
 on:
-  push:
-    branches:
-      - main
-      # Production branch. `on:` cannot read repository variables, so this name
-      # is literal and must be kept in sync with the PRODUCTION_BRANCH variable.
-      - "geonode-mapstore-client-v5.0.3+zalf00X"
+  # Formatting and flake8 gate every pull request into main and the production
+  # branch. `on` cannot read repository variables, so the production branch is
+  # named literally and must be kept in sync with PRODUCTION_BRANCH. `+` is a
+  # filter special character and is escaped with a backslash.
   pull_request:
-    # The branches below must be a subset of the branches above
     branches:
       - main
-      - "geonode-mapstore-client-v5.0.3+zalf00X"
+      - 'geonode-mapstore-client-v5.0.3\+zalf00X'
+  workflow_dispatch:
 
 jobs:
   validate:
