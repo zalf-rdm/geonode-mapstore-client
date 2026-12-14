@@ -45,8 +45,9 @@ of the same workflow idempotent.
 
 - Trigger: every push to `main` (plus manual dispatch).
 - A newer commit cancels an in-flight build.
-- Builds the JS bundle with `npm ci` against the committed lock, builds sdist and wheel, checks
-  metadata with `twine check`, publishes, and keeps the artifacts for 30 days.
+- Builds the JS bundle with `npm install` (the client's `package-lock.json` is gitignored
+  upstream, so there is no lock to install from), builds sdist and wheel, checks metadata with
+  `twine check`, publishes, and keeps the artifacts for 30 days.
 
 ## `publish-to-pypi-production.yml` — production packages
 
@@ -63,14 +64,15 @@ of the same workflow idempotent.
 Every Saturday the workflow checks out the production branch and opens a pull request **against
 the production branch**:
 
-- `npm update --package-lock-only` moves `package-lock.json` forward **within the ranges already
-  declared in `package.json`** — no major range is crossed and `package.json` is untouched.
-  This is the package's counterpart to the base-image refresh: the compiled JS, which is the
-  only bundled third-party code, is what ages inside the wheel.
-- Before anything is pushed, the refreshed lock must pass `npm ci`, `npm run compile` and
+- The client's `package-lock.json` is not tracked (it is gitignored upstream), so every build runs
+  `npm install` and resolves the ranges declared in `package.json` fresh. There is no lockfile
+  diff to review; the weekly pull request is the predictable **rebuild trigger**, the package's
+  counterpart to the base-image refresh. The compiled JS is the only bundled third-party code, and
+  it is re-resolved on every build.
+- Before anything is pushed, the branch must pass `npm install`, `npm run compile` and
   `python -m build`.
-- `security/build-refresh.lock` records the date and tool versions, so a quiet week still
-  produces a reviewable diff and each week gets a fresh, date-stamped pull request.
+- `security/build-refresh.lock` records the date and tool versions, so each week gets a fresh,
+  date-stamped pull request even when nothing in the repository moved.
 - Merging is a commit on production, which publishes the next `VERSION.post<run>`.
   Rolling the package out stays a manual step.
 - The MapStore2 submodule is deliberately not moved: a submodule bump is a code change, not a
