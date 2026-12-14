@@ -7,10 +7,11 @@ name: Build and publish PyPI package (main)
 #   MAIN_PACKAGE_NAME   distribution name the build must produce, e.g.
 #                       "zalf-django-geonode-mapstore-client"
 #
-# The name is fixed in pyproject.toml, so this cannot rename the package at
-# publish time. It is the expected PyPI project: the built sdist and wheel are
-# inspected and the job fails if their metadata says something else, which
-# catches an accidental rename before it is uploaded.
+# MAIN_PACKAGE_NAME defines the distribution name for this build: it is written
+# into pyproject.toml before building, so main can publish a separate project
+# (e.g. zalf-django-geonode-mapstore-client-test) without touching the code.
+# The built sdist and wheel are inspected and the job fails if their metadata
+# does not match the variable.
 #
 # Version: VERSION file + ".post<run_number>" (PEP 440). `==<version>.*` in a
 # depending project therefore tracks these builds, e.g. 5.0.1.post42.
@@ -80,6 +81,38 @@ jobs:
           set -euo pipefail
           python -m pip install --upgrade pip
           pip install build twine packaging
+
+      - name: Apply package name
+        run: |
+          set -euo pipefail
+          python - "$PACKAGE_NAME" <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          name = sys.argv[1]
+          # PEP 508 distribution name: no leading/trailing punctuation.
+          if not re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?", name):
+              raise SystemExit(f"'{name}' is not a valid distribution name")
+
+          pyproject = pathlib.Path("pyproject.toml")
+          text = pyproject.read_text()
+          text, count = re.subn(r'(?m)^name\s*=\s*"[^"]*"', f'name = "{name}"', text, count=1)
+          if count != 1:
+              raise SystemExit("could not find the [project] name in pyproject.toml")
+          pyproject.write_text(text)
+
+          # setup.cfg carries a legacy copy; keep the metadata consistent.
+          setup_cfg = pathlib.Path("setup.cfg")
+          if setup_cfg.exists():
+              text = setup_cfg.read_text()
+              text, count = re.subn(r"(?m)^name\s*=\s*\S.*$", f"name = {name}", text, count=1)
+              if count != 1:
+                  raise SystemExit("could not find the [metadata] name in setup.cfg")
+              setup_cfg.write_text(text)
+
+          print(f"distribution name set to {name}")
+          PY
 
       - name: Set build version
         id: version
