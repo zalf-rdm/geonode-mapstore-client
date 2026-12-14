@@ -33,10 +33,13 @@ verbatim:
 
 | Workflow | Version published |
 | --- | --- |
-| main (`publish-to-pypi-main.yml`) | `VERSION` + `.post<run_number>` — e.g. `5.0.1.post42` |
+| main (`publish-to-pypi-main.yml`) | `VERSION` + `.dev<run_number>` — e.g. `5.0.3.dev42` (PEP 440 pre-release) |
 | production (`publish-to-pypi-production.yml`) | `VERSION` + `.post<run_number>` — e.g. `5.0.3.post42` |
 
-A depending project pins `zalf-django-geonode-mapstore-client==5.0.3.*` and follows those builds.
+A depending project pins `zalf-django-geonode-mapstore-client==5.0.3.*` and follows the production
+builds. Main builds carry the `.dev` segment, which pip ignores unless `--pre` is passed or the
+version is pinned exactly — so a development build can never be selected as the latest release.
+
 Bump the `VERSION` file as part of the release; no workflow file or repository variable has to
 change. Both workflows validate the base (PEP 440, and no pre/post/dev/local segment already
 present) and refuse to produce an invalid version. `twine upload --skip-existing` makes a re-run
@@ -90,8 +93,9 @@ literal for the same `on:` reason, with `+` escaped as `\+`, and must be kept in
 
 ## Release flow
 
-1. Development lands on `main`; each commit publishes `5.0.1.post<run>` to the
-   `MAIN_PACKAGE_NAME` project (e.g. `zalf-django-geonode-mapstore-client-test`).
+1. Development lands on `main`; each commit publishes `5.0.3.dev<run>` to the
+   `MAIN_PACKAGE_NAME` project (e.g. `zalf-django-geonode-mapstore-client-test`). Install it
+   explicitly with `pip install --pre` or a pinned version.
 2. When a release is ready, merge `main` into the production branch (`PRODUCTION_BRANCH`).
    The merge publishes `5.0.3.post<run>`.
 3. Pin deployments to a specific `post` version, or use `==5.0.3.*` to follow the line.
