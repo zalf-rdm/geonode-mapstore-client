@@ -5,25 +5,26 @@ configured through **repository variables**, so branches and package identity ar
 
 | Variable | Used by | Meaning | Example |
 | --- | --- | --- | --- |
-| `MAIN_PACKAGE_NAME` | `publish-to-pypi-main.yml` | distribution name the main build must produce | `zalf-django-geonode-mapstore-client` |
-| `PRODUCTION_BRANCH` | `publish-to-pypi-production.yml`, `package-refresh.yml` | the long-lived production branch | `release_GeoNode-Mapstore-Client-v5.0.3-zalf001` |
-| `PRODUCTION_PACKAGE_NAME` | `publish-to-pypi-production.yml` | distribution name the production build must produce | `zalf-django-geonode-mapstore-client` |
+| `MAIN_PACKAGE_NAME` | `publish-to-pypi-main.yml` | distribution name **written into** the main build | `zalf-django-geonode-mapstore-client-test` |
+| `PRODUCTION_BRANCH` | `publish-to-pypi-production.yml`, `package-refresh.yml` | the long-lived production branch | `geonode-mapstore-client-v5.0.3+zalf00X` |
+| `PRODUCTION_PACKAGE_NAME` | `publish-to-pypi-production.yml` | distribution name **written into** the production build | `zalf-django-geonode-mapstore-client` |
 
 Set them with (run once per repository, not stored in the code):
 
 ```bash
-gh variable set MAIN_PACKAGE_NAME       --repo zalf-rdm/geonode-mapstore-client --body "zalf-django-geonode-mapstore-client"
+gh variable set MAIN_PACKAGE_NAME       --repo zalf-rdm/geonode-mapstore-client --body "zalf-django-geonode-mapstore-client-test"
 gh variable set PRODUCTION_PACKAGE_NAME --repo zalf-rdm/geonode-mapstore-client --body "zalf-django-geonode-mapstore-client"
-gh variable set PRODUCTION_BRANCH       --repo zalf-rdm/geonode-mapstore-client --body "release_GeoNode-Mapstore-Client-v5.0.3-zalf001"
+gh variable set PRODUCTION_BRANCH       --repo zalf-rdm/geonode-mapstore-client --body "geonode-mapstore-client-v5.0.3+zalf00X"
 ```
+
+The `*_PACKAGE_NAME` variables are applied to `pyproject.toml` (and the legacy `setup.cfg` copy)
+before the build, so main and production can publish to different PyPI projects without touching
+the code. Both workflows verify the built sdist/wheel metadata against the variable and fail before
+upload on a mismatch. `PYPI_API_TOKEN` must be allowed to publish **both** projects (or the
+`-test` project must exist and be writable by the token).
 
 The version is not a variable: both workflows read the `VERSION` file committed on the branch they
 build from.
-
-The distribution name is defined in `pyproject.toml`; the `*_PACKAGE_NAME` variables are the
-expected PyPI project, not a build-time rename. Both workflows inspect the built sdist and wheel
-and fail before upload if their metadata says anything else — this catches an accidental rename
-in a release branch.
 
 ## Versions
 
@@ -51,10 +52,11 @@ of the same workflow idempotent.
 
 ## `publish-to-pypi-production.yml` — production packages
 
-- Trigger: every branch push, but the job only runs when `github.ref_name == vars.PRODUCTION_BRANCH`.
-  GitHub does not evaluate expressions in `on.push.branches`, so the filter has to live in the
-  job; a push elsewhere skips before a runner is allocated. Manual dispatch from any other ref
-  fails on purpose, so a development commit can never be published as production.
+- Trigger: pushes to `geonode-mapstore-client-v5.0.3+zalf00X` (plus manual dispatch). The branch is
+  literal because GitHub does not evaluate expressions in `on.push.branches`; it must be kept in
+  sync with `PRODUCTION_BRANCH`, and the workflow rejects a run whose ref does not match the
+  variable. The `+` is a filter special character and is escaped as `\+` in the pattern. No other
+  branch starts this workflow, so it does not appear on unrelated pull requests.
 - No concurrency group: GitHub drops queued runs that share one, and every production commit
   should leave a published package behind.
 - Artifacts are kept for 90 days.
@@ -79,9 +81,17 @@ the production branch**:
   dependency patch.
 - A failed run comments on a single reused issue, so a missed Saturday is visible.
 
+## Formatting checks — `flake8.yml`
+
+Runs on **pull requests** into `main` and `geonode-mapstore-client-v5.0.3+zalf00X` (and on demand):
+flake8 plus `black --check` with the version pinned in `pyproject.toml`. The production branch is
+literal for the same `on:` reason, with `+` escaped as `\+`, and must be kept in sync with
+`PRODUCTION_BRANCH`.
+
 ## Release flow
 
-1. Development lands on `main`; each commit publishes `5.0.1.post<run>`.
+1. Development lands on `main`; each commit publishes `5.0.1.post<run>` to the
+   `MAIN_PACKAGE_NAME` project (e.g. `zalf-django-geonode-mapstore-client-test`).
 2. When a release is ready, merge `main` into the production branch (`PRODUCTION_BRANCH`).
    The merge publishes `5.0.3.post<run>`.
 3. Pin deployments to a specific `post` version, or use `==5.0.3.*` to follow the line.
