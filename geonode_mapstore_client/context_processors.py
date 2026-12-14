@@ -14,7 +14,6 @@ from django.conf import settings
 from geonode.upload.utils import get_max_upload_size, get_max_upload_parallelism_limit
 from geonode.utils import get_supported_datasets_file_types
 
-
 # Resolver used when geonode.zalf is not installed (plain upstream GeoNode).
 _DEFAULT_DOI_RESOLVER = "https://doi.org"
 
