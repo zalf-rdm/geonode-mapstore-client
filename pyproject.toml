@@ -28,7 +28,7 @@ dependencies = [
 dynamic = ["version"]
 
 [project.optional-dependencies]
-test = ["requests==2.32.5"]
+test = ["requests==2.33.0"]
 dev = [
   "flake8==7.3.0",
   "black==24.4.2",
