@@ -13,8 +13,10 @@ name: Build and publish PyPI package (main)
 # The built sdist and wheel are inspected and the job fails if their metadata
 # does not match the variable.
 #
-# Version: VERSION file + ".post<run_number>" (PEP 440). `==<version>.*` in a
-# depending project therefore tracks these builds, e.g. 5.0.1.post42.
+# Version: VERSION file + ".dev<run_number>" (PEP 440 pre-release), e.g.
+# 5.0.3.dev42. Dev releases are ignored by pip's default resolution, so a main
+# build is only installed by an explicit pin or with --pre; production publishes
+# ".post<run_number>" releases.
 #
 # Build inputs: the MapStore2 submodule is used as committed. The client's
 # package-lock.json is not tracked (it is gitignored upstream), so `npm install`
@@ -128,12 +130,12 @@ jobs:
               version = Version(raw)
           except InvalidVersion:
               raise SystemExit(f"VERSION '{raw}' is not PEP 440 compliant")
-          # VERSION is a release base; the workflow appends .post<run>. A file
+          # VERSION is a release base; the workflow appends .dev<run>. A file
           # that already carries such a segment would produce an invalid version.
           if version.pre or version.post or version.dev or version.local:
               raise SystemExit(f"VERSION '{raw}' already carries a pre/post/dev/local segment")
           PY
-          build_version="${base_version}.post${GITHUB_RUN_NUMBER}"
+          build_version="${base_version}.dev${GITHUB_RUN_NUMBER}"
           echo "$build_version" > VERSION
           echo "build_version=$build_version" >> "$GITHUB_OUTPUT"
 
