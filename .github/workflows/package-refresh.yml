@@ -17,7 +17,7 @@ name: Package Dependency Refresh
 #      pull request against the production branch.
 #
 # Merging that pull request is a commit on production, which makes
-# `publish-to-pypi-production.yml` publish `<PRODUCTION_VERSION>.post<run>` with
+# `publish-to-pypi-production.yml` publish `<VERSION>.post<run>` with
 # the refreshed dependencies. Rolling the package out stays a manual decision.
 #
 # The pull request is opened every week whether or not npm moved anything: the
@@ -192,7 +192,7 @@ jobs:
           The branch was validated before it was opened: \`npm ci\`, \`npm run compile\` and
           \`python -m build\` all ran against the refreshed lock. Merging it is a commit on
           \`$PRODUCTION_BRANCH\`, which makes \`publish-to-pypi-production.yml\` publish
-          \`<PRODUCTION_VERSION>.post<run>\` with the refreshed dependencies. **Rolling the
+          \`<VERSION>.post<run>\` with the refreshed dependencies. **Rolling the
           package out is a separate, manual step** -- nothing deploys on merge.
 
           The MapStore2 submodule is deliberately left alone: a submodule bump is a code change,
