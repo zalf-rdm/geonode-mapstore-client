@@ -6,20 +6,20 @@ name: Build and publish PyPI package (production)
 #
 # Two repository variables drive it:
 #
-#   PRODUCTION_BRANCH        e.g. "release_GeoNode-Mapstore-Client-v5.0.3-zalf001"
-#   PRODUCTION_PACKAGE_NAME  expected distribution name, e.g.
+#   PRODUCTION_BRANCH        e.g. "geonode-mapstore-client-v5.0.3+zalf00X"
+#   PRODUCTION_PACKAGE_NAME  distribution name written into the build, e.g.
 #                            "zalf-django-geonode-mapstore-client"
+#
+# The trigger below names the production branch literally: GitHub Actions does
+# not evaluate expressions in `on.push.branches`, so a repository variable cannot
+# be used there. Keep the literal in sync with PRODUCTION_BRANCH; the Resolve
+# configuration step rejects a run whose branch does not match the variable, so a
+# mismatch fails loudly instead of publishing from the wrong branch.
 #
 # The version comes from the VERSION file committed on the branch (bumped as
 # part of the release, e.g. 5.0.3). Git tags such as "v5.0.3-zalf001" are not
 # legal PEP 440 versions, so the package uses "<VERSION>.post<run_number>"
 # (e.g. 5.0.3.post42). `==5.0.3.*` in a depending project tracks those builds.
-#
-# GitHub Actions does not evaluate expressions in `on.push.branches`, so this
-# workflow starts on every branch push and the *job* decides whether the push
-# is the production branch. A non-matching push allocates no runner -- the job
-# is skipped at evaluation time -- so the only cost is a skipped run in the
-# Actions tab.
 #
 # No concurrency group on purpose: GitHub drops queued runs that share a group,
 # and every production commit should leave a published package behind.
@@ -30,7 +30,11 @@ name: Build and publish PyPI package (production)
 
 on:
   push:
-    branches: [ "**" ]
+    # Literal branch: `on` cannot read repository variables. Keep in sync with
+    # PRODUCTION_BRANCH. `+` is a filter special character, so it is escaped
+    # with a backslash (`\+`); an unescaped plus never matches. The Resolve
+    # configuration step validates the match.
+    branches: [ 'geonode-mapstore-client-v5.0.3\+zalf00X' ]
   workflow_dispatch:
 
 permissions:
@@ -39,12 +43,6 @@ permissions:
 jobs:
   build-and-publish:
     name: Build and publish the production package
-    # workflow_dispatch is allowed through so an operator can see the validation
-    # message below; the next step still refuses any ref that is not the
-    # configured production branch.
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (vars.PRODUCTION_BRANCH != '' && github.ref_name == vars.PRODUCTION_BRANCH)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
 
@@ -101,6 +99,38 @@ jobs:
           set -euo pipefail
           python -m pip install --upgrade pip
           pip install build twine packaging
+
+      - name: Apply package name
+        run: |
+          set -euo pipefail
+          python - "$PACKAGE_NAME" <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          name = sys.argv[1]
+          # PEP 508 distribution name: no leading/trailing punctuation.
+          if not re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?", name):
+              raise SystemExit(f"'{name}' is not a valid distribution name")
+
+          pyproject = pathlib.Path("pyproject.toml")
+          text = pyproject.read_text()
+          text, count = re.subn(r'(?m)^name\s*=\s*"[^"]*"', f'name = "{name}"', text, count=1)
+          if count != 1:
+              raise SystemExit("could not find the [project] name in pyproject.toml")
+          pyproject.write_text(text)
+
+          # setup.cfg carries a legacy copy; keep the metadata consistent.
+          setup_cfg = pathlib.Path("setup.cfg")
+          if setup_cfg.exists():
+              text = setup_cfg.read_text()
+              text, count = re.subn(r"(?m)^name\s*=\s*\S.*$", f"name = {name}", text, count=1)
+              if count != 1:
+                  raise SystemExit("could not find the [metadata] name in setup.cfg")
+              setup_cfg.write_text(text)
+
+          print(f"distribution name set to {name}")
+          PY
 
       - name: Set build version
         id: version
