@@ -24,9 +24,9 @@ name: Build and publish PyPI package (production)
 # No concurrency group on purpose: GitHub drops queued runs that share a group,
 # and every production commit should leave a published package behind.
 #
-# Build inputs: the MapStore2 submodule and the npm lock are used as committed
-# (`npm ci`). The weekly package-refresh workflow is what moves the lock
-# forward, so a production build is always a reviewed input.
+# Build inputs: the MapStore2 submodule is used as committed. The client's
+# package-lock.json is not tracked (it is gitignored upstream), so `npm install`
+# resolves the declared ranges on every build; `npm ci` would fail without it.
 
 on:
   push:
@@ -85,16 +85,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
-          cache-dependency-path: geonode_mapstore_client/client/package-lock.json
 
       # The wheel ships the compiled JS bundle, so this is part of the package,
-      # not an optional pre-step. `npm ci` uses the committed lock exactly.
+      # not an optional pre-step. `npm install`, not `npm ci`: no lockfile is
+      # tracked, so there is nothing for `ci` to install from.
       - name: Build JS files
         working-directory: ./geonode_mapstore_client/client
         run: |
           set -euo pipefail
-          npm ci --no-audit --no-fund
+          npm install --no-audit --no-fund
           npm run compile
 
       - name: Install build tools
