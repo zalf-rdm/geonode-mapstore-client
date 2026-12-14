@@ -15,8 +15,9 @@ name: Build and publish PyPI package (main)
 # Version: VERSION file + ".post<run_number>" (PEP 440). `==<version>.*` in a
 # depending project therefore tracks these builds, e.g. 5.0.1.post42.
 #
-# Build inputs: the MapStore2 submodule and the npm lock are used as committed
-# (`npm ci`), so the same commit produces the same package.
+# Build inputs: the MapStore2 submodule is used as committed. The client's
+# package-lock.json is not tracked (it is gitignored upstream), so `npm install`
+# resolves the declared ranges on every build; `npm ci` would fail without it.
 
 on:
   push:
@@ -63,16 +64,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
-          cache-dependency-path: geonode_mapstore_client/client/package-lock.json
 
       # The wheel ships the compiled JS bundle, so this is part of the package,
-      # not an optional pre-step. `npm ci` uses the committed lock exactly.
+      # not an optional pre-step. `npm install`, not `npm ci`: no lockfile is
+      # tracked, so there is nothing for `ci` to install from.
       - name: Build JS files
         working-directory: ./geonode_mapstore_client/client
         run: |
           set -euo pipefail
-          npm ci --no-audit --no-fund
+          npm install --no-audit --no-fund
           npm run compile
 
       - name: Install build tools

@@ -1,30 +1,32 @@
 name: Package Dependency Refresh
 
-# The weekly patch stream for the production package, the counterpart of the
+# The weekly production rebuild trigger for the package, the counterpart of the
 # base-image refresh in the geonode repository.
 #
-# A compiled mapstore-client wheel bundles the JS bundle built from the npm
-# dependency tree, so the npm lock is this package's "OS layer": it is the
-# third-party code that ships inside the artifact. Every Saturday this workflow
+# A compiled mapstore-client wheel bundles the JS built from the npm dependency
+# tree. The client's package-lock.json is not tracked (it is gitignored
+# upstream), so every build runs `npm install` and resolves the declared ranges
+# fresh -- the npm tree already moves forward on its own. What is missing without
+# this job is a *trigger*: a week in which no file changes produces no build, so
+# a newly released dependency reaches no package until something else ships.
+#
+# Every Saturday this workflow
 #
 #   1. checks out the production branch,
-#   2. moves `package-lock.json` forward within the ranges already declared in
-#      package.json (`npm update --package-lock-only`) -- nothing is upgraded
-#      across a major range, and package.json is not touched,
-#   3. proves the result still builds: `npm ci`, `npm run compile` and
-#      `python -m build`, no upload,
-#   4. records the state in security/build-refresh.lock and opens a date-stamped
+#   2. proves it still builds with fresh dependency resolution: `npm install`,
+#      `npm run compile` and `python -m build`, no upload,
+#   3. records the state in security/build-refresh.lock and opens a date-stamped
 #      pull request against the production branch.
 #
 # Merging that pull request is a commit on production, which makes
-# `publish-to-pypi-production.yml` publish `<VERSION>.post<run>` with
-# the refreshed dependencies. Rolling the package out stays a manual decision.
+# `publish-to-pypi-production.yml` publish `<VERSION>.post<run>` with a fresh
+# dependency resolution. Rolling the package out stays a manual decision.
 #
-# The pull request is opened every week whether or not npm moved anything: the
-# lock file always changes, so there is always a review item and the state file
-# gives two weeks' packages something to be told apart by. The MapStore2
-# submodule is deliberately not moved here -- it follows its own branch and a
-# submodule bump is a code change, not a dependency patch.
+# The pull request is opened every week whether or not anything upstream moved:
+# the state file always changes, so there is always a review item, and it gives
+# two weeks' packages something to be told apart by. The MapStore2 submodule is
+# deliberately not moved here -- it follows its own branch and a submodule bump
+# is a code change, not a dependency patch.
 #
 # A failed run is reported as an issue: the only other sign would be a red run
 # nobody is watching on a Saturday, and a silent week looks exactly like a week
@@ -89,20 +91,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
-          cache-dependency-path: geonode_mapstore_client/client/package-lock.json
 
-      - name: Refresh the npm lock
-        working-directory: ./geonode_mapstore_client/client
-        run: npm update --package-lock-only --no-audit --no-fund
-
-      # Install from the refreshed lock and run the real compile: a lock that
-      # resolves but cannot build is worse than no refresh at all.
+      # Fresh resolution, exactly as the publish workflows do: no lockfile is
+      # tracked, so a lock that resolves but cannot build is the only failure
+      # mode worth checking for here.
       - name: Build JS files
         working-directory: ./geonode_mapstore_client/client
         run: |
           set -euo pipefail
-          npm ci --no-audit --no-fund
+          npm install --no-audit --no-fund
           npm run compile
 
       - name: Validate the package build
@@ -119,41 +116,30 @@ jobs:
           set -euo pipefail
           today=$(date -u +%Y-%m-%d)
           branch="package-refresh/$today"
-          lockfile="geonode_mapstore_client/client/package-lock.json"
-
-          # The lock file may be unchanged on a quiet week; the state file is
-          # what guarantees a diff and therefore a reviewable pull request.
-          lock_changed=no
-          if ! git diff --quiet -- "$lockfile"; then
-            lock_changed=yes
-          fi
-          lock_diff_lines=$(git diff --numstat -- "$lockfile" | awk '{print $1 + $2}')
-          lock_diff_lines=${lock_diff_lines:-0}
 
           mkdir -p security
-          python3 - "$today" "$lock_changed" "$lock_diff_lines" "${GITHUB_RUN_ID}" <<'PY'
+          python3 - "$today" "${GITHUB_RUN_ID}" <<'PY'
           import os
           import pathlib
           import sys
 
-          today, lock_changed, lock_diff_lines, run_id = sys.argv[1:5]
+          today, run_id = sys.argv[1:3]
           path = pathlib.Path("security/build-refresh.lock")
           fields = {
               "production_branch": os.environ.get("PRODUCTION_BRANCH", ""),
               "last_checked": today,
               "node_version": os.popen("node --version").read().strip(),
               "npm_version": os.popen("npm --version").read().strip(),
-              "lockfile_changed": lock_changed,
-              "lockfile_diff_lines": lock_diff_lines,
+              "dependency_resolution": "npm install (no lockfile tracked)",
               "last_refresh_run": run_id,
           }
           header = (
-              "# Build dependency refresh state, written by .github/workflows/package-refresh.yml.\n"
+              "# Production rebuild state, written by .github/workflows/package-refresh.yml.\n"
               "#\n"
-              "# The wheel bundles the JS built from the npm lock, and the build runs against this\n"
-              "# file's date: the weekly pull request exists so those third-party JS versions move\n"
-              "# through review instead of ageing silently. Every field is informational; nothing\n"
-              "# is read at build time and nothing pins a dependency here.\n"
+              "# The client's package-lock.json is not tracked, so every build resolves the npm\n"
+              "# ranges fresh and this weekly pull request is the predictable rebuild trigger:\n"
+              "# merging it publishes a new <VERSION>.post<run> with whatever the registry offers\n"
+              "# that week. Every field is informational; nothing is read at build time.\n"
           )
           lines, seen = [], set()
           for line in path.read_text().splitlines() if path.exists() else header.splitlines():
@@ -169,31 +155,31 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
-          git add "$lockfile" security/build-refresh.lock
-          git commit -m "Refresh package dependencies ($today)" \
-            -m "Weekly production dependency refresh: npm lock updated within declared ranges (lock diff: $lock_diff_lines line(s))."
+          git add security/build-refresh.lock
+          git commit -m "Trigger a production package rebuild ($today)" \
+            -m "Weekly production rebuild: the state file records the check; npm dependencies are re-resolved by npm install during the build."
           git push --force origin "$branch"
 
           body=$(cat <<EOF
-          Automated weekly production dependency refresh.
+          Automated weekly production rebuild.
 
           | | |
           | --- | --- |
           | Base branch | \`$PRODUCTION_BRANCH\` |
-          | npm lock changed | $lock_changed |
-          | Lock diff (added + removed lines) | $lock_diff_lines |
+          | Dependency resolution | \`npm install\` (no lockfile tracked) |
           | State file | \`security/build-refresh.lock\` |
 
-          \`package-lock.json\` is moved forward **within the ranges already declared in
-          package.json** (\`npm update --package-lock-only\`). No major range is crossed, and
-          package.json is not modified. On a quiet week the lock does not move; the state file
-          still changes, because a predictable weekly review item is the point.
+          The client's \`package-lock.json\` is not tracked (it is gitignored upstream), so every
+          build resolves the ranges declared in \`package.json\` fresh. There is no lockfile diff to
+          review; this pull request exists to be *merged*, because merging is what triggers the
+          production build on a predictable day and gives the week's dependency resolution a
+          reviewable entry point.
 
-          The branch was validated before it was opened: \`npm ci\`, \`npm run compile\` and
-          \`python -m build\` all ran against the refreshed lock. Merging it is a commit on
-          \`$PRODUCTION_BRANCH\`, which makes \`publish-to-pypi-production.yml\` publish
-          \`<VERSION>.post<run>\` with the refreshed dependencies. **Rolling the
-          package out is a separate, manual step** -- nothing deploys on merge.
+          The branch was validated before it was opened: \`npm install\`, \`npm run compile\` and
+          \`python -m build\` all ran. Merging it is a commit on \`$PRODUCTION_BRANCH\`, which makes
+          \`publish-to-pypi-production.yml\` publish \`<VERSION>.post<run>\` with the freshly resolved
+          dependencies. **Rolling the package out is a separate, manual step** -- nothing deploys
+          on merge.
 
           The MapStore2 submodule is deliberately left alone: a submodule bump is a code change,
           not a dependency patch.
@@ -232,8 +218,8 @@ jobs:
           Production branch: \`${PRODUCTION_BRANCH:-<not configured>}\`
 
           The usual causes are the repository variable \`PRODUCTION_BRANCH\` not being set, the
-          branch not existing, npm being unable to resolve the registry, or the refreshed lock
-          failing \`npm ci\` / \`npm run compile\` / \`python -m build\`. Re-run the workflow once the
+          branch not existing, npm being unable to resolve the registry, or the build failing
+          \`npm install\` / \`npm run compile\` / \`python -m build\`. Re-run the workflow once the
           cause is cleared; nothing is left half-applied, because the branch is only pushed after
           the build succeeds.
           EOF
