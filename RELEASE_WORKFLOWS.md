@@ -8,7 +8,6 @@ configured through **repository variables**, so branches and package identity ar
 | `MAIN_PACKAGE_NAME` | `publish-to-pypi-main.yml` | distribution name the main build must produce | `zalf-django-geonode-mapstore-client` |
 | `PRODUCTION_BRANCH` | `publish-to-pypi-production.yml`, `package-refresh.yml` | the long-lived production branch | `release_GeoNode-Mapstore-Client-v5.0.3-zalf001` |
 | `PRODUCTION_PACKAGE_NAME` | `publish-to-pypi-production.yml` | distribution name the production build must produce | `zalf-django-geonode-mapstore-client` |
-| `PRODUCTION_VERSION` | `publish-to-pypi-production.yml` | PEP 440 release base, no run number | `5.0.3` |
 
 Set them with (run once per repository, not stored in the code):
 
@@ -16,8 +15,10 @@ Set them with (run once per repository, not stored in the code):
 gh variable set MAIN_PACKAGE_NAME       --repo zalf-rdm/geonode-mapstore-client --body "zalf-django-geonode-mapstore-client"
 gh variable set PRODUCTION_PACKAGE_NAME --repo zalf-rdm/geonode-mapstore-client --body "zalf-django-geonode-mapstore-client"
 gh variable set PRODUCTION_BRANCH       --repo zalf-rdm/geonode-mapstore-client --body "release_GeoNode-Mapstore-Client-v5.0.3-zalf001"
-gh variable set PRODUCTION_VERSION      --repo zalf-rdm/geonode-mapstore-client --body "5.0.3"
 ```
+
+The version is not a variable: both workflows read the `VERSION` file committed on the branch they
+build from.
 
 The distribution name is defined in `pyproject.toml`; the `*_PACKAGE_NAME` variables are the
 expected PyPI project, not a build-time rename. Both workflows inspect the built sdist and wheel
@@ -32,13 +33,13 @@ verbatim:
 | Workflow | Version published |
 | --- | --- |
 | main (`publish-to-pypi-main.yml`) | `VERSION` + `.post<run_number>` — e.g. `5.0.1.post42` |
-| production (`publish-to-pypi-production.yml`) | `PRODUCTION_VERSION` + `.post<run_number>` — e.g. `5.0.3.post42` |
+| production (`publish-to-pypi-production.yml`) | `VERSION` + `.post<run_number>` — e.g. `5.0.3.post42` |
 
 A depending project pins `zalf-django-geonode-mapstore-client==5.0.3.*` and follows those builds.
-Bump `PRODUCTION_VERSION` for the next release; no workflow file has to change. Both workflows
-validate the base (PEP 440, and no pre/post/dev/local segment already present) and refuse to
-produce an invalid version. `twine upload --skip-existing` makes a re-run of the same workflow
-idempotent.
+Bump the `VERSION` file as part of the release; no workflow file or repository variable has to
+change. Both workflows validate the base (PEP 440, and no pre/post/dev/local segment already
+present) and refuse to produce an invalid version. `twine upload --skip-existing` makes a re-run
+of the same workflow idempotent.
 
 ## `publish-to-pypi-main.yml` — development packages
 
@@ -70,7 +71,7 @@ the production branch**:
   `python -m build`.
 - `security/build-refresh.lock` records the date and tool versions, so a quiet week still
   produces a reviewable diff and each week gets a fresh, date-stamped pull request.
-- Merging is a commit on production, which publishes the next `PRODUCTION_VERSION.post<run>`.
+- Merging is a commit on production, which publishes the next `VERSION.post<run>`.
   Rolling the package out stays a manual step.
 - The MapStore2 submodule is deliberately not moved: a submodule bump is a code change, not a
   dependency patch.

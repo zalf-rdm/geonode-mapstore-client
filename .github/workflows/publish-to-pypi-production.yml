@@ -4,16 +4,16 @@ name: Build and publish PyPI package (production)
 # branch (releases merged from main, weekly dependency-refresh pull requests,
 # hotfixes).
 #
-# Three repository variables drive it:
+# Two repository variables drive it:
 #
 #   PRODUCTION_BRANCH        e.g. "release_GeoNode-Mapstore-Client-v5.0.3-zalf001"
 #   PRODUCTION_PACKAGE_NAME  expected distribution name, e.g.
 #                            "zalf-django-geonode-mapstore-client"
-#   PRODUCTION_VERSION       PEP 440 release base, no run number, e.g. "5.0.3"
 #
-# Git tags such as "v5.0.3-zalf001" are not legal PEP 440 versions, so the
-# package uses "<PRODUCTION_VERSION>.post<run_number>" (e.g. 5.0.3.post42).
-# `==5.0.3.*` in a depending project tracks those builds.
+# The version comes from the VERSION file committed on the branch (bumped as
+# part of the release, e.g. 5.0.3). Git tags such as "v5.0.3-zalf001" are not
+# legal PEP 440 versions, so the package uses "<VERSION>.post<run_number>"
+# (e.g. 5.0.3.post42). `==5.0.3.*` in a depending project tracks those builds.
 #
 # GitHub Actions does not evaluate expressions in `on.push.branches`, so this
 # workflow starts on every branch push and the *job* decides whether the push
@@ -51,7 +51,6 @@ jobs:
     env:
       PACKAGE_NAME: ${{ vars.PRODUCTION_PACKAGE_NAME }}
       PRODUCTION_BRANCH: ${{ vars.PRODUCTION_BRANCH }}
-      PRODUCTION_VERSION: ${{ vars.PRODUCTION_VERSION }}
 
     steps:
       - name: Resolve configuration
@@ -63,10 +62,6 @@ jobs:
           fi
           if [ -z "${PACKAGE_NAME}" ]; then
             echo "::error::Repository variable PRODUCTION_PACKAGE_NAME is not set (Settings -> Secrets and variables -> Actions -> Variables)."
-            exit 1
-          fi
-          if [ -z "${PRODUCTION_VERSION}" ]; then
-            echo "::error::Repository variable PRODUCTION_VERSION is not set (expected a PEP 440 release base like 5.0.3)."
             exit 1
           fi
           # Guards workflow_dispatch in particular: a manual run from main must
@@ -112,7 +107,10 @@ jobs:
         id: version
         run: |
           set -euo pipefail
-          python - "$PRODUCTION_VERSION" <<'PY'
+          # VERSION is the release base committed on the production branch; the
+          # workflow appends .post<run>, so it must not already carry one.
+          base_version="$(tr -d '[:space:]' < VERSION)"
+          python - "$base_version" <<'PY'
           import sys
           from packaging.version import InvalidVersion, Version
 
@@ -120,13 +118,11 @@ jobs:
           try:
               version = Version(raw)
           except InvalidVersion:
-              raise SystemExit(f"PRODUCTION_VERSION '{raw}' is not PEP 440 compliant")
-          # The workflow appends .post<run>; a value that already carries such a
-          # segment would produce an invalid version.
+              raise SystemExit(f"VERSION '{raw}' is not PEP 440 compliant")
           if version.pre or version.post or version.dev or version.local:
-              raise SystemExit(f"PRODUCTION_VERSION '{raw}' already carries a pre/post/dev/local segment")
+              raise SystemExit(f"VERSION '{raw}' already carries a pre/post/dev/local segment")
           PY
-          build_version="${PRODUCTION_VERSION}.post${GITHUB_RUN_NUMBER}"
+          build_version="${base_version}.post${GITHUB_RUN_NUMBER}"
           echo "$build_version" > VERSION
           echo "build_version=$build_version" >> "$GITHUB_OUTPUT"
 
