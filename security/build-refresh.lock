@@ -1,0 +1,12 @@
+# Production rebuild state, written by .github/workflows/package-refresh.yml.
+#
+# The client's package-lock.json is not tracked, so every build resolves the npm
+# ranges fresh and this weekly pull request is the predictable rebuild trigger:
+# merging it publishes a new <VERSION>.post<run> with whatever the registry offers
+# that week. Every field is informational; nothing is read at build time.
+production_branch: geonode-mapstore-client-v5.0.3+zalf00X
+last_checked: 2026-12-19
+node_version: v20.20.2
+npm_version: 10.8.2
+dependency_resolution: npm install (no lockfile tracked)
+last_refresh_run: 50437359808
